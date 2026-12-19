@@ -1,0 +1,18 @@
+{
+  "name": "token-ledger",
+  "version": "1.2.0",
+  "description": "本地查询 Codex 项目和会话的 Token 用量、费用估算与历史趋势。",
+  "author": {"name": "Lumin"},
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Codex 用量账本",
+    "shortDescription": "按项目、会话、模型和日期查询 Token 用量与预估费用",
+    "longDescription": "查看本机 Codex 用量趋势，单独追踪星标会话，自动匹配或手动设置模型单价。",
+    "developerName": "Lumin",
+    "category": "Developer Tools",
+    "capabilities": ["Interactive", "Read", "Write"],
+    "brandColor": "#5046B8",
+    "composerIcon": "./web/mark.svg",
+    "defaultPrompt": ["打开 Codex 用量账本", "统计当前项目近 7 天的 Token 和预估费用", "查看当前会话的模型用量"]
+  }
+}

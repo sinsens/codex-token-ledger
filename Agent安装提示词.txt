@@ -1,0 +1,7 @@
+请帮我在当前 Windows 用户下安装并启用 Codex 用量账本 1.2.0。我已将完整安装包解压，工作目录应为包含本文件和 install.ps1 的文件夹。请先阅读 README.md 和安装脚本，确认内容符合以下范围再执行。
+
+1. 从当前目录确认 .agents/plugins/marketplace.json、plugins/token-ledger/.codex-plugin/plugin.json、install.ps1 和 hover.ps1 存在。用 PowerShell 的 Get-FileHash 核验同目录 SHA256SUMS.txt 中每个文件。如果校验清单缺失、文件不匹配或目录是临时解压目录，请停止并说明原因。需要重新下载时使用 https://github.com/sinsens/codex-token-ledger/releases/tag/v1.2.0 的 Windows ZIP，并在解压前核对发布页 SHA-256。
+2. 检查 Windows x64、pwsh 7、支持 plugin 命令的 Codex CLI、uv 和系统 .NET Framework 4.x 编译器。允许 uv 为这个应用准备 Python 3.12 和 zstandard 0.25.0。缺少全局工具时列出缺项和官方安装方式，不修改系统策略或安全设置。如果已有同名插件或 lumin-local 市场指向另一目录，先告知冲突，不移除用户现有配置。
+3. 在当前目录执行 pwsh -NoProfile -File .\install.ps1。允许注册这个本地市场和插件、建立用户级开始菜单快捷方式、在 %LOCALAPPDATA%\CodexTokenLedger 下创建运行环境和索引、启用当前用户登录时启动的侧栏悬浮提示。保留现有价格、星标和历史记录。不要上传本机日志、会话、配置、凭据或模型价格。
+4. 检查 codex plugin list -m lumin-local --json 返回 token-ledger@lumin-local 的 installed、enabled 都为 true。运行 pwsh -NoProfile -File .\hover.ps1 -Action Status，确认 Autostart 和进程号。确认安装回执的 Sync 错误数量，打开一次 open.cmd。只报告安装状态、问题和使用入口，不输出会话标题、项目名称或私有费用。
+5. 如果有失败，停在失败步骤并报告具体原因，不关闭安全防护，不执行无关命令。最后说明如何通过 .\hover.ps1 -Action Disable 关闭悬浮提示，以及如何保留本机数据卸载插件。

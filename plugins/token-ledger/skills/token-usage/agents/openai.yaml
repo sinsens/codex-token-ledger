@@ -1,0 +1,4 @@
+interface:
+  display_name: "Codex 用量账本"
+  short_description: "按项目、会话、模型与日期查询本机 Codex Token 用量及预估费用"
+  default_prompt: "使用 $token-usage 查看当前项目的 Token 用量和预估费用。"

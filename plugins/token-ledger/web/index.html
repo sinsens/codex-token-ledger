@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Codex 用量账本</title>
+<link rel="icon" href="/mark.svg"><link rel="stylesheet" href="/ui.css"><script defer src="/ui.js"></script>
+</head>
+<body>
+<header><div class="wrap head">
+<h1><img src="/mark.svg" width="34" height="34" alt="">Codex 用量账本</h1>
+<div class="tools"><span id="updated" role="status">正在同步历史用量…</span>
+<label class="units" title="同时切换面板和侧栏提示。K 千、M 百万、B 十亿、T 万亿"><input type="checkbox" role="switch" id="compact" checked disabled><span>自动换算单位</span></label>
+<button id="refresh" title="刷新用量与自动价格" aria-label="刷新"><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2 6M20 4v7h-7"/></svg></button>
+<button id="prices"><svg viewBox="0 0 24 24"><path d="M3 7h6m4 0h8M3 17h10m4 0h4"/><circle cx="11" cy="7" r="2.5"/><circle cx="15" cy="17" r="2.5"/></svg>模型价格</button></div>
+</div></header>
+<main class="wrap">
+<div id="error" role="alert" hidden></div>
+<section class="filters">
+<div class="range" id="presets"><button data-span="1">今天</button><button data-span="7">近 7 天</button><button data-span="30">近 30 天</button><button data-span="0" class="on">全部</button></div>
+<div class="dates"><input id="start" type="date" aria-label="起始日期"><span>—</span><input id="end" type="date" aria-label="结束日期"></div>
+<select id="project" aria-label="项目"></select><select id="model" aria-label="模型"></select>
+<button class="bare" id="reset">重置</button>
+</section>
+<div id="notice" hidden></div>
+<section class="summary">
+<div class="numbers"><div class="muted">Token 总用量</div><strong id="total">—</strong>
+<div id="count" class="muted"></div>
+<div class="money"><span>预估费用 · USD</span><b id="cost">—</b></div>
+<div class="muted" id="coverage"></div>
+</div>
+<div class="trend">
+<div class="between"><h2 id="trendTitle">用量趋势</h2><small id="peak"></small></div>
+<div id="chart"></div><div class="between axis" id="axis"></div>
+<div id="legend"></div></div>
+</section>
+<section class="details">
+<div class="between navrow">
+<nav id="views"><button data-view="project">项目</button><button data-view="session">会话</button><button data-view="day">每日历史</button><button data-view="model">模型</button></nav>
+<div class="tools"><label id="onlyLabel" hidden><input type="checkbox" id="only"> 只看星标</label>
+<input type="search" id="search" placeholder="搜索项目、会话或 ID" aria-label="搜索项目、会话或 ID"></div></div>
+<div id="selected" hidden></div>
+<div class="tableWrap"><table><thead id="head"></thead><tbody id="items"></tbody></table></div>
+<div class="between pager"><span id="pageInfo"></span><div><button id="previous">上一页</button><button id="next">下一页</button></div></div>
+</section>
+<footer>按本地日期统计，含归档会话。推理用量已包含在输出中。历史费用按当前模型单价重算，仅供估算。</footer>
+</main>
+<dialog id="pricing"><div class="between"><h2>模型价格</h2><button class="bare close" aria-label="关闭">×</button></div>
+<p id="source"></p><div class="between"><input type="search" id="filterPrice" placeholder="搜索模型" aria-label="搜索模型"><button id="newRate">添加模型</button></div>
+<div class="tableWrap"><table><thead><tr><th>模型</th><th>输入</th><th>缓存读</th><th>缓存写</th><th>输出</th><th>来源</th><th></th></tr></thead><tbody id="rateRows"></tbody></table></div>
+</dialog>
+<dialog id="editor"><form id="editForm">
+<div class="between"><h2>手动定价</h2><button type="button" class="bare close" aria-label="取消">×</button></div>
+<p>美元 / 百万 Token · 保存后将重算所有历史估价</p>
+<label>模型 ID<input id="modelName" required maxlength="200"></label>
+<div id="fields"></div><p id="autoHint"></p>
+<div class="between"><button type="button" id="revert">恢复自动</button><button class="primary" type="submit">保存价格</button></div>
+</form></dialog>
+<div id="tip" hidden></div><div id="toast" role="status" hidden></div>
+</body></html>
