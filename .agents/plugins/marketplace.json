@@ -1,6 +1,6 @@
 {
   "name": "lumin-local",
-  "interface": {"displayName": "Lumin 本地插件"},
+  "interface": {"displayName": "zyaisoft 本地插件"},
   "plugins": [{
     "name": "token-ledger",
     "source": {"source": "local", "path": "./plugins/token-ledger"},

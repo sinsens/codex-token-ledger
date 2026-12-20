@@ -78,9 +78,9 @@ def setting(db, change):
             raise ValueError('无效操作')
 
 
-def snapshot(db, home=HOME, price_db=PRICE_DB, rebuild=False):
+def snapshot(db, home=HOME, price_db=PRICE_DB, rebuild=False, hover=False):
     stats = sync(db, home, rebuild)
-    threads, names, projects, roots = metadata(home)
+    threads, names, projects, roots = metadata(home, hover)
     auto = auto_prices(price_db)
     manual = {k: json.loads(v) for k, v in db.execute('SELECT * FROM rates')}
     rates = {**auto, **manual}
@@ -107,6 +107,12 @@ def snapshot(db, home=HOME, price_db=PRICE_DB, rebuild=False):
         title = ' '.join(title.split())[:100]
         sessions[sid] = dict(project=pid, name=title or '会话 ' + sid[:12], pin=sid in pins,
                              archived=bool(archived or meta.get('archived')), fork=bool(parent))
+        if hover:
+            activity = (meta.get('recency_at_ms') or (meta.get('recency_at') or 0) * 1000 or
+                        meta.get('updated_at_ms') or (meta.get('updated_at') or 0) * 1000)
+            sessions[sid].update(activity=activity, aliases=meta.get('aliases'),
+                                 projectless=bool(meta.get('projectless')),
+                                 agent=bool(meta.get('agent_nickname')))
     active = set()
     for sid, day, model, *counts in db.execute('SELECT * FROM daily ORDER BY day,sid,model'):
         active.add(sid)
@@ -126,7 +132,10 @@ def snapshot(db, home=HOME, price_db=PRICE_DB, rebuild=False):
             rows.append(dict(sid=sid, day=day, model=meta.get('model') or '未使用模型',
                              total=0, cost=0, **dict.fromkeys(FIELDS, 0)))
     rows.sort(key=lambda r: (r['day'], r['sid']))
+    if hover:
+        folders.update(projects)
     return dict(stats=stats, sessions=sessions, projects=folders, rows=rows,
+                desktopProjects=list(projects) if hover else [],
                 rates={m: dict(auto=auto.get(m), manual=manual.get(m)) for m in sorted(models)},
                 autoCount=len(auto), view=settings.get('view', 'project'), only=settings.get('only') == '1',
                 compact=settings.get('compact', '1') == '1',
@@ -199,8 +208,8 @@ def main():
     parser.add_argument('--cwd', action='store_true')
     args = parser.parse_args()
     if args.open:
-        from dashboard import serve
-        serve(DATA, snapshot, setting)
+        from dashboard import serve, hover_control
+        serve(DATA, snapshot, setting, control=hover_control if os.name == 'nt' else None)
         return
     if args.end < args.start or args.limit < 0:
         parser.error('请核对起止日期和条数')

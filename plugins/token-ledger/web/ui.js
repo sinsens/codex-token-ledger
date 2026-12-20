@@ -218,7 +218,49 @@ $('rateRows').onclick=e=>{if(e.target.dataset.rate) edit(e.target.dataset.rate)}
 $('newRate').onclick=()=>edit('')
 $('prices').onclick=()=>{if(data){$('filterPrice').value='';renderPrices();$('pricing').showModal()}}
 for(const b of document.querySelectorAll('.close')) b.onclick=()=>b.closest('dialog').close()
-$('refresh').onclick=()=>sync()
+let checkingHover=false, hoverState=null, checkOnly=true
+async function updateHover(change={action:'hover-status'}) {
+  if(checkingHover)return
+  checkingHover=true
+  const input=$('hover'), fallback=$('restartHover'), restart=$('reloadHover')
+  input.disabled=fallback.disabled=restart.disabled=true
+  $('hoverState').textContent=change.action==='hover-status'?'正在检查…':'正在设置…'
+  try {
+    const res=await fetch('/api',{method:'POST',headers:{'X-Ledger':token,'Content-Type':'application/json'},body:JSON.stringify(change)})
+    if(res.status===404){$('hoverTools').hidden=true;return}
+    if(!res.ok)throw Error()
+    hoverState=await res.json()
+    const {enabled,running,blocked,paused}=hoverState
+    checkOnly=false
+    input.checked=enabled
+    restart.hidden=!enabled || !running || paused
+    $('hoverState').textContent=!enabled?'已关闭':paused?'插件已禁用':!running?'未运行':blocked?'仅本次运行':'登录自启'
+    $('hoverIssue').hidden=!(paused && enabled) && !blocked && enabled===running
+    $('hoverMessage').textContent=paused && enabled?'请在 Codex 的插件设置中启用「Codex 用量账本」，切回 Codex 后悬浮提示会自动恢复。':
+      blocked?'Windows 已禁用登录启动，请在「设置 → 应用 → 启动」中启用「Codex 用量悬浮提示」。':
+      enabled?'悬浮提示已开启，但程序未运行。':'悬浮程序仍在运行，登录启动项已缺失。'
+    fallback.hidden=(blocked && running) || (paused && enabled)
+    fallback.textContent='恢复运行'
+    if(change.action!=='hover-status' && $('hoverIssue').hidden)
+      message(change.action==='hover-restart'?'已重启侧栏悬浮':enabled?'已开启侧栏悬浮和登录自启':'已关闭侧栏悬浮和登录自启')
+  } catch {
+    restart.hidden=true
+    checkOnly=true
+    input.checked=hoverState?.enabled ?? false
+    $('hoverState').textContent='状态未知'
+    $('hoverMessage').textContent='未能确认悬浮状态，请重试。组件缺失时请重新运行安装脚本。'
+    $('hoverIssue').hidden=fallback.hidden=false
+    fallback.textContent='重新检查'
+  } finally {
+    checkingHover=false
+    input.disabled=checkOnly
+    fallback.disabled=restart.disabled=false
+  }
+}
+$('hover').onchange=e=>updateHover({action:'hover',value:e.target.checked})
+$('restartHover').onclick=()=>updateHover(checkOnly?undefined:{action:'hover-restart'})
+$('reloadHover').onclick=()=>updateHover({action:'hover-restart'})
+$('refresh').onclick=()=>{sync();updateHover()}
 $('compact').onchange=async e=>{
   const input=e.target
   input.disabled=true
@@ -276,4 +318,5 @@ $('chart').onclick=e=>{
   activeSpan=null;page=0;render()
 }
 sync()
+updateHover()
 setInterval(()=>sync({action:document.hidden?'ping':'get'}),60000)

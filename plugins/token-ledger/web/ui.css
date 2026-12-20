@@ -108,3 +108,13 @@ td.price{color:#087867}
 .units input:checked:before{transform:translateX(14px)}
 .units input:disabled{opacity:.65}
 @media(max-width:560px){.head{height:auto;flex-wrap:wrap;gap:8px;padding:10px 0}.head .tools{width:100%}.units{margin-right:auto}}
+#hoverTools{display:grid;gap:2px;margin-right:5px}
+#hoverTools .units{margin:0}
+.hoverStatus{display:flex;align-items:center;gap:6px}
+#hoverState,#reloadHover{font-size:11px;line-height:15px}
+#reloadHover{height:auto;padding:0;color:var(--blue)}
+#hoverIssue{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 15px;background:#fff2d7;color:#864e0c;border-radius:8px;margin-top:14px}
+footer div{margin-top:6px}
+footer a{color:var(--blue);text-decoration:none}
+footer a:hover{text-decoration:underline}
+@media(max-width:760px){.head{height:auto;flex-wrap:wrap;padding:12px 0}.head .tools{flex-wrap:wrap;width:100%}.head .units{margin-right:auto}}

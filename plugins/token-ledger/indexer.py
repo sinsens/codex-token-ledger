@@ -70,7 +70,42 @@ def project_for(cwd, roots):
     return key or 'unknown'
 
 
-def metadata(home):
+def desktop_projects(home, threads, projects):
+    """Resolve the desktop's legacy IDs only when the local project is unambiguous."""
+    try:
+        with closing(readonly(home / '.codex-global-state.sqlite')) as src:
+            settings = {k: json.loads(v) for k, v in src.execute("""
+                SELECT key,value FROM settings WHERE key IN
+                ('thread-project-assignments','projectless-thread-ids',
+                 'app-server-project-id-by-legacy-project-id-by-host')
+            """)}
+    except (sqlite3.Error, OSError, ValueError, TypeError):
+        return
+    assignments = settings.get('thread-project-assignments')
+    hosts = settings.get('app-server-project-id-by-legacy-project-id-by-host')
+    projectless = settings.get('projectless-thread-ids')
+    if isinstance(projectless, list):
+        for sid in projectless:
+            if isinstance(sid, str) and sid in threads:
+                threads[sid]['projectless'] = True
+    if not isinstance(assignments, dict):
+        return
+    maps = [m for m in hosts.values() if isinstance(m, dict)] if isinstance(hosts, dict) else []
+    for sid, entry in assignments.items():
+        meta = threads.get(sid)
+        if not meta or meta.get('projectless') or meta.get('project_id') in projects:
+            continue
+        if not isinstance(entry, dict) or entry.get('projectKind') != 'local':
+            continue
+        legacy = entry.get('projectId')
+        if isinstance(legacy, str):
+            candidates = {pid for pid in [legacy, *(m.get(legacy) for m in maps)]
+                          if isinstance(pid, str) and pid in projects}
+            if len(candidates) == 1:
+                meta['project_id'] = candidates.pop()
+
+
+def metadata(home, hover=False):
     """Return metadata for display only. Never write conversation titles to the usage DB."""
     threads, projects, roots, names = {}, {}, [], {}
     try:
@@ -90,12 +125,23 @@ def metadata(home):
             with closing(readonly(files[0])) as src:
                 cols = {r[1] for r in src.execute('PRAGMA table_info(threads)')}
                 fields = ['id', 'name', 'cwd', 'model', 'project_id', 'agent_nickname', 'archived',
-                          'created_at', 'tokens_used']
+                          'created_at', 'tokens_used', 'recency_at_ms', 'recency_at',
+                          'updated_at_ms', 'updated_at']
                 select = ','.join(k if k in cols else 'NULL AS '+k for k in fields)
                 if {'title', 'first_user_message'} <= cols:
                     select += ',nullif(title,first_user_message) AS label'
+                if hover and 'preview' in cols:
+                    select += ',substr(preview,1,256) AS sidebar'
                 for row in src.execute('SELECT '+select+' FROM threads'):
-                    threads[row['id']] = dict(row)
+                    meta = threads[row['id']] = dict(row)
+                    # Never expose a prompt-derived title to the dashboard or hover process.
+                    title = meta.pop('sidebar', None)
+                    if title and not meta.get('name'):
+                        text = ' '.join(title.split())
+                        variants = {text} if len(text) < 256 else set()
+                        if len(text) >= 60:
+                            variants.update([text[:59].rstrip()+'…', text[:60].rstrip()+'…'])
+                        meta['aliases'] = [hashlib.sha256(s.encode()).hexdigest() for s in variants]
                 for pid, title, path in src.execute(
                         'SELECT id,name,path FROM projects JOIN project_roots ON id=project_id'):
                     path = clean_path(path)
@@ -104,6 +150,7 @@ def metadata(home):
                         roots.append((path_key(path), pid))
         except (sqlite3.Error, OSError):
             pass
+    desktop_projects(home, threads, projects)
     roots.sort(key=lambda x: -len(x[0]))
     return threads, names, projects, roots
 

@@ -1,3 +1,4 @@
+import hashlib
 import json
 import sqlite3
 import sys
@@ -13,6 +14,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'plugins' / 'token-
 import ledger
 import indexer
 import hover
+import dashboard
+from unittest.mock import patch
 
 
 def line(kind, when='2026-10-05', **p):
@@ -79,6 +82,90 @@ class Tests(unittest.TestCase):
         self.assertEqual([r['model'] for r in data['rows']],['one','two'])
         self.assertEqual(data['rows'], self.report(True)['rows'])
 
+    def test_activity_and_project_hover(self):
+        with closing(sqlite3.connect(self.home/'state_5.sqlite')) as db, db:
+            db.execute('CREATE TABLE threads(id,name,preview,created_at,recency_at_ms,updated_at,cwd)')
+            db.executemany('INSERT INTO threads VALUES(?,?,?,?,?,?,?)', [
+                ('a',None,'unnamed sample',100,1712345678123,1800000000,r'D:\dev\alpha'),
+                ('b','loose',None,200,None,1710000000,r'D:\dev\alpha'),
+                ('c','other',None,200,None,1710000001,r'D:\dev\alpha')])
+            db.execute('CREATE TABLE projects(id,name)')
+            db.execute('CREATE TABLE project_roots(project_id,path)')
+            db.executemany('INSERT INTO projects VALUES(?,?)', [('x','Studio'),('y','Alpha'),('z','Empty')])
+            db.executemany('INSERT INTO project_roots VALUES(?,?)',
+                           [('x',r'D:\studio'),('y',r'D:\dev\alpha'),('z',r'D:\empty')])
+        with closing(sqlite3.connect(self.home/'.codex-global-state.sqlite')) as db, db:
+            db.execute('CREATE TABLE settings(key,value)')
+            db.executemany('INSERT INTO settings VALUES(?,?)', [
+                ('thread-project-assignments',json.dumps({
+                    'a':dict(projectKind='local',projectId='legacy'),
+                    'c':dict(projectKind='local',projectId='two')})),
+                ('app-server-project-id-by-legacy-project-id-by-host',
+                 json.dumps({'host':{'legacy':'x','two':'x'},'other':{'two':'y'}})),
+                ('projectless-thread-ids','["b"]')])
+        data = ledger.snapshot(self.db,self.home,self.cc,hover=True)
+        self.assertNotIn('unnamed sample',json.dumps(data))
+        self.assertNotIn('aliases',self.report()['sessions']['a'])
+        entries = {r['name']:r for r in hover.build(data)}
+        self.assertEqual(entries['会话 a']['project'],'Studio')
+        self.assertIn(hashlib.sha256(b'unnamed sample').hexdigest(),entries['会话 a']['aliases'])
+        self.assertEqual(entries['Studio']['activity'],1712345678123)
+        self.assertEqual(entries['Studio']['active'],1)
+        self.assertEqual(entries['Studio']['path'],r'D:\studio')
+        self.assertEqual(entries['Studio']['total'],120)
+        self.assertEqual(entries['loose']['project'],'')
+        self.assertEqual(self.report()['sessions']['b']['project'],'y')
+        self.assertEqual(entries['Alpha']['active'],1)
+        self.assertEqual(entries['loose']['activity'],1710000000000)
+        self.assertEqual(entries['other']['project'],'Alpha')
+        self.assertEqual(entries['Empty']['total'],0)
+
+    def test_codex_plugin_switch(self):
+        config = self.home / 'config.toml'
+        for value in ('false', 'true', 'false'):
+            config.write_text('[plugins."token-ledger@lumin-local"]\nenabled = '+value,
+                              encoding='utf8')
+            self.assertEqual(hover.read_theme(self.home, strict=True).get('disabled', False),value=='false')
+        config.write_text('[plugins."another"]\nenabled=false',encoding='utf8')
+        self.assertEqual(hover.read_theme(self.home),{})
+        config.write_text('[plugins.',encoding='utf8')
+        with self.assertRaises(ValueError):
+            hover.read_theme(self.home, strict=True)
+
+    def test_hover_theme(self):
+        config = self.home / 'config.toml'
+        config.write_text("""
+appearanceTheme = "light"
+[desktop]
+appearanceTheme = 'dark' # Codex overrides Windows
+appearanceLightChromeTheme = { surface = "#fefefe", ink = "#232323" }
+[desktop.appearanceDarkChromeTheme]
+surface = "#1B223A"
+ink = "#DDF2FE"
+accent = "#9ABCEF"
+contrast = 55
+[desktop.appearanceDarkChromeTheme.fonts]
+ui = "private"
+""", encoding='utf-8-sig')
+        self.assertEqual(hover.read_theme(self.home), {
+            'mode': 'dark',
+            'dark': {'surface': '#1B223A', 'ink': '#DDF2FE', 'accent': '#9ABCEF'},
+            'light': {'surface': '#fefefe', 'ink': '#232323'}})
+
+    def test_hover_theme_fallback(self):
+        config = self.home / 'config.toml'
+        for bad in (None, 'broken = ', 'desktop = 123', 'desktop = "light"'):
+            if bad is not None:
+                config.write_text(bad, encoding='utf8')
+            self.assertEqual(hover.read_theme(self.home), {})
+        config.write_text('[desktop]\nappearanceTheme = "unexpected"\n'
+                          'appearanceDarkChromeTheme = { surface = "#aaa", accent = 42, ink = "red" }',
+                          encoding='utf8')
+        self.assertEqual(hover.read_theme(self.home), {'mode': 'system', 'dark': {}})
+        for mode in ('system', 'dark', 'light'):
+            config.write_text(f'desktop.appearanceTheme = "{mode}"', encoding='utf8')
+            self.assertEqual(hover.read_theme(self.home), {'mode': mode})
+
     def test_hover_totals(self):
         (self.sessions/'b.jsonl').write_bytes(meta('b')+turn('one')+usage(2, per=2))
         data = self.report()
@@ -89,8 +176,25 @@ class Tests(unittest.TestCase):
         self.assertEqual(entries['project']['count'], 2)
         self.assertEqual(entries['project']['values'], [60,210,30,60])
         self.assertEqual(entries['project']['price'], '< $0.01')
+        self.assertFalse(entries['project']['partial'])
         self.cc.unlink()
         self.assertTrue(all(e['price']=='部分未定价' for e in hover.build(self.report())))
+
+    @unittest.skipUnless(sys.platform=='win32', 'Windows startup control')
+    def test_hover_control(self):
+        with patch('dashboard.subprocess.run') as call:
+            call.return_value.stdout = b'{"Autostart":true,"ProcessId":100,"Blocked":false}'
+            for change, expected in [({'action':'hover-status'}, 'Status'),
+                                     ({'action':'hover', 'value':True}, 'Enable'),
+                                     ({'action':'hover', 'value':False}, 'Disable'),
+                                     ({'action':'hover-restart'}, 'Restart')]:
+                self.assertTrue(dashboard.hover_control(change)['running'])
+                self.assertEqual(call.call_args.args[0][-2], expected)
+            for change in ({'action':'hover', 'value':1}, {'action':'hover', 'value':'False'},
+                           {'action':'hover-restart', 'arg':'x'}, {'action':'other'}):
+                with self.assertRaises(ValueError):
+                    dashboard.hover_control(change)
+            self.assertEqual(call.call_count,4)
 
     def test_display_units(self):
         before=self.report()
@@ -156,7 +260,9 @@ class Tests(unittest.TestCase):
     def test_project_and_bad_record(self):
         self.file.write_bytes(meta('a')+b'{"type":"event_msg","payload":{"type":"token_count",BAD\n'
                               +turn('one')+usage())
-        self.assertEqual(self.report()['stats']['malformed'],1)
+        result = self.report()
+        self.assertEqual(result['stats']['malformed'],1)
+        self.assertTrue(all(entry['partial'] for entry in hover.build(result)))
         roots = [(r'd:\dev\alpha','A'),(r'd:\dev','B')]
         self.assertEqual(indexer.project_for(r'\\?\D:\DEV\alpha\work',roots),'A')
         self.assertEqual(indexer.project_for(r'D:\dev\alphabet',roots),'B')
@@ -170,6 +276,8 @@ class Tests(unittest.TestCase):
                 ('missing','missing',1700000000,'D:\\dev',300)])
         data = self.report()
         self.assertEqual(data['stats']['missing'], 1)
+        self.assertEqual([(r['name'],r['total']) for r in hover.build(data)
+                          if r['kind']=='session' and r['partial'] and r['total']], [(data['sessions']['a']['name'],120)])
         self.assertEqual([(r['sid'],r['total']) for r in data['rows']], [('empty',0),('a',120)])
 
     def test_live_tail_and_large_media(self):

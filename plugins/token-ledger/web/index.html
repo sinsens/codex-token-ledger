@@ -9,11 +9,16 @@
 <header><div class="wrap head">
 <h1><img src="/mark.svg" width="34" height="34" alt="">Codex 用量账本</h1>
 <div class="tools"><span id="updated" role="status">正在同步历史用量…</span>
+<div id="hoverTools" title="开启后立即显示侧栏悬浮提示，并随 Windows 登录自动启动">
+<label class="units"><input type="checkbox" role="switch" id="hover" disabled aria-describedby="hoverState"><span>侧栏悬浮</span></label>
+<div class="hoverStatus"><small id="hoverState" role="status">正在检查…</small>
+<button id="reloadHover" class="link" hidden>重启悬浮</button></div></div>
 <label class="units" title="同时切换面板和侧栏提示。K 千、M 百万、B 十亿、T 万亿"><input type="checkbox" role="switch" id="compact" checked disabled><span>自动换算单位</span></label>
 <button id="refresh" title="刷新用量与自动价格" aria-label="刷新"><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2 6M20 4v7h-7"/></svg></button>
 <button id="prices"><svg viewBox="0 0 24 24"><path d="M3 7h6m4 0h8M3 17h10m4 0h4"/><circle cx="11" cy="7" r="2.5"/><circle cx="15" cy="17" r="2.5"/></svg>模型价格</button></div>
 </div></header>
 <main class="wrap">
+<div id="hoverIssue" hidden><span id="hoverMessage" role="status"></span><button id="restartHover">恢复运行</button></div>
 <div id="error" role="alert" hidden></div>
 <section class="filters">
 <div class="range" id="presets"><button data-span="1">今天</button><button data-span="7">近 7 天</button><button data-span="30">近 30 天</button><button data-span="0" class="on">全部</button></div>
@@ -42,7 +47,8 @@
 <div class="tableWrap"><table><thead id="head"></thead><tbody id="items"></tbody></table></div>
 <div class="between pager"><span id="pageInfo"></span><div><button id="previous">上一页</button><button id="next">下一页</button></div></div>
 </section>
-<footer>按本地日期统计，含归档会话。推理用量已包含在输出中。历史费用按当前模型单价重算，仅供估算。</footer>
+<footer>按本地日期统计，含归档会话。推理用量已包含在输出中。历史费用按当前模型单价重算，仅供估算。
+<div>作者 zyaisoft　·　<a href="https://app.zyaisoft.cn/software/codex-token-ledger/" target="_blank" rel="noopener noreferrer">软件官网 ↗</a></div></footer>
 </main>
 <dialog id="pricing"><div class="between"><h2>模型价格</h2><button class="bare close" aria-label="关闭">×</button></div>
 <p id="source"></p><div class="between"><input type="search" id="filterPrice" placeholder="搜索模型" aria-label="搜索模型"><button id="newRate">添加模型</button></div>
